@@ -13,7 +13,7 @@
 <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.6/js/bootstrap.min.js" integrity="sha384-0mSbJDEHialfmuBBQP6A4Qrprq5OVfW37PRR3j5ELqxss1yVqOtnepnHVP9aJ7xS" crossorigin="anonymous"></script>
 <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.5.5/angular.min.js"></script>
 <script src="./scripts/checklist-model.js"></script>
-<script src="./scripts/planner.js?v=pineapple-icons-20261120"></script>
+<script src="./scripts/planner.js?v=independent-farms-20261121"></script>
 <style>
 .loc_badge{position:absolute;right:2px;top:2px;font-size:10px;line-height:12px;padding:1px 4px;border-radius:10px;background:rgba(0,0,0,0.55);color:#fff;}
 .plan{position:relative;}
@@ -21,6 +21,10 @@
 .calendar-reminder .fa{color:#f1b83b;font-size:15px;margin-right:3px;}
 .reminder-panel{border-left:4px solid #f1b83b;}
 .reminder-honey-icon{display:inline-block;font-size:18px;line-height:1.2;vertical-align:middle;margin-right:3px;}
+#top_menu{margin-top:0}
+.farm-profiles{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 15px;background:#f7f2e4;border-bottom:1px solid #d4c49a;color:#3a2800}
+.farm-profiles label{font-weight:700;margin:0}.farm-profiles select,.farm-profiles input{min-height:44px;font-size:16px;max-width:240px}.farm-profiles select{width:auto;min-width:130px}.farm-profiles .btn{min-height:44px;padding:8px 12px}.farm-profiles .rename-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.farm-profiles .farm-error{color:#a32626;font-weight:600;width:100%}.farm-profiles .farm-hint{color:#64583f;font-size:13px;margin-left:auto}.farm-profiles :focus-visible{outline:3px solid #1769aa;outline-offset:2px}
+@media(max-width:767px){#top_menu{margin-left:0!important;margin-right:0!important;padding-right:0!important}.farm-profiles{padding:8px 68px 8px 8px;gap:6px}.farm-profiles select{flex:1;min-width:115px}.farm-profiles .farm-hint{width:100%;margin:0}.farm-profiles .rename-form{width:100%}.farm-profiles input{flex:1;min-width:120px}}
 </style>
 </head>
 <body ng-app="planner_app" ng-controller="planner_controller as self" ng-class="{'sidebar_open': self.sidebar.mode != ''}">
@@ -32,6 +36,18 @@
 <div id="content" class="container">
 <div ng-show="!self.loaded" class="loading"><i class="fa fa-circle-o-notch fa-spin"></i> Loading...</div>
 <div ng-show="self.loaded" ng-cloak>
+<section class="farm-profiles" aria-label="Farm saves">
+<label for="farm-profile-select">Farm save</label>
+<select id="farm-profile-select" class="form-control" aria-label="Choose farm save" ng-model="self.farm_selection" ng-options="farm.id as farm.name for farm in self.farm_profiles" ng-change="self.switch_farm(self.farm_selection)" ng-disabled="self.renaming_farm"></select>
+<button type="button" class="btn btn-default" ng-click="self.begin_farm_rename()" ng-hide="self.renaming_farm">Rename</button>
+<button type="button" class="btn btn-default" ng-click="self.add_farm()" ng-if="self.farm_profiles.length &lt; 3" ng-disabled="self.renaming_farm">+ Add farm</button>
+<form class="rename-form" ng-if="self.renaming_farm" ng-submit="self.save_farm_name()">
+<label for="farm-name-input">Farm name</label><input id="farm-name-input" class="form-control" type="text" maxlength="40" ng-model="self.farm_name_draft" aria-describedby="farm-name-error" />
+<button type="submit" class="btn btn-primary">Save name</button><button type="button" class="btn btn-default" ng-click="self.cancel_farm_rename()">Cancel</button>
+<span id="farm-name-error" class="farm-error" role="alert" ng-if="self.farm_name_error">{{self.farm_name_error}}</span>
+</form>
+<span class="farm-hint">Each farm has its own plans and settings on this browser.</span>
+</section>
 <!-- [TOP_MENU] -->
 <nav id="top_menu" class="row">
 <div class="col-md-3 col-xs-12 year_navigation">
@@ -144,7 +160,7 @@
 <div><h4>Miscellaneous</h4><label><input type="checkbox" ng-model="self.player.settings.show_events"> Show events on calendar</label><br><br>
 <div class="keyboard-hints"><div class="hint-title"><i class="fa fa-keyboard-o"></i> Keyboard Shortcuts</div><div class="hint-row"><kbd>←</kbd> <kbd>→</kbd> Change season</div><div class="hint-row"><kbd>Esc</kbd> Open Crop Info</div><div class="hint-row"><kbd>`</kbd> Toggle farm view</div></div><br>
 <div class="btn btn-default" ng-click="self.clear_all()"><i class="fa fa-trash"></i> Clear Planner</div></div><hr>
-<h4>Importing &amp; Exporting</h4><div class="btn btn-default" ng-click="self.sidebar.import_data()"><i class="fa fa-sign-in"></i> Import</div><div class="btn btn-default" ng-click="self.sidebar.export_data()"><i class="fa fa-sign-out"></i> Export</div><br><br>
+<h4>Importing &amp; Exporting</h4><p>Import and export apply to the selected farm’s plans only; names and settings are not included.</p><div class="btn btn-default" ng-click="self.sidebar.import_data()"><i class="fa fa-sign-in"></i> Import</div><div class="btn btn-default" ng-click="self.sidebar.export_data()"><i class="fa fa-sign-out"></i> Export</div><br><br>
 <div class="legacy-section"><div class="legacy-toggle" ng-click="self.show_legacy = !self.show_legacy"><i class="fa fa-code-fork"></i> Legacy / v1 Options <i class="fa" ng-class="self.show_legacy ? 'fa-chevron-up' : 'fa-chevron-down'"></i></div><div ng-show="self.show_legacy" style="margin-top:8px;"><div class="btn btn-default" ng-click="self.sidebar.legacy_import_data()"><i class="fa fa-repeat"></i> Import Planner v1 Data</div><br><br><a class="btn btn-default" href="./v1/" target="_blank"><i class="fa fa-code-fork"></i> Open Crop Planner v1</a></div></div><hr>
 <a class="btn btn-primary" href="http://stardewvalleywiki.com/Stardew_Valley_Wiki" target="_blank" rel="noreferrer"><i class="fa fa-book"></i> Stardew Valley Wiki</a>
 </div></div>
