@@ -2,14 +2,23 @@ var SEASON_DAYS=28;
 var YEAR_DAYS=SEASON_DAYS*4;
 var VERSION="2.0";
 var DATA_VERSION="2";
-function SAVE_JSON(key,data){localStorage.setItem(key+"_v"+DATA_VERSION,JSON.stringify(data));}
-function LOAD_JSON(key,raw_json){var json_data=localStorage.getItem(key+"_v"+DATA_VERSION);if(!json_data)return;if(raw_json)return json_data;return JSON.parse(json_data);}
+// Farm 1 keeps the original storage keys untouched; other saves have their own keys.
+var FARM_LIST_KEY="crop_planner_farms_v1", FARM_ACTIVE_KEY="crop_planner_active_farm_v1";
+function read_farm_profiles(){var raw=localStorage.getItem(FARM_LIST_KEY);if(!raw)return [{id:"1",name:"Farm 1"}];var parsed=JSON.parse(raw);if(!Array.isArray(parsed)||!parsed.length||!parsed.some(function(f){return f.id==="1";}))throw new Error("Invalid farm list; original data has not been changed.");return parsed;}
+var FARM_PROFILES=read_farm_profiles();
+var ACTIVE_FARM_ID=localStorage.getItem(FARM_ACTIVE_KEY)||"1";
+if(!FARM_PROFILES.some(function(f){return f.id===ACTIVE_FARM_ID;})) ACTIVE_FARM_ID="1";
+function farm_storage_key(key){return key+(ACTIVE_FARM_ID==="1"?"":"_farm_"+ACTIVE_FARM_ID)+"_v"+DATA_VERSION;}
+function SAVE_JSON(key,data){localStorage.setItem(farm_storage_key(key),JSON.stringify(data));}
+function LOAD_JSON(key,raw_json){var json_data=localStorage.getItem(farm_storage_key(key));if(!json_data)return;if(raw_json)return json_data;return JSON.parse(json_data);}
 function round(num,decimals){decimals=Math.pow(10,decimals||0);return Math.round(num*decimals)/decimals;}
 try{angular.module('checklist-model');}catch(e){angular.module('checklist-model',[]);}
 angular.module("planner_app",["checklist-model"]).controller("planner_controller",planner_controller);
 function planner_controller($scope){
 var self=this;window.planner=self;
 self.config={};self.loaded=false;self.sidebar;self.player;self.planner_modal;
+self.farm_profiles=FARM_PROFILES;self.active_farm_id=ACTIVE_FARM_ID;self.farm_selection=ACTIVE_FARM_ID;self.renaming_farm=false;self.farm_name_draft="";self.farm_name_error="";
+self.switch_farm=switch_farm;self.add_farm=add_farm;self.begin_farm_rename=begin_farm_rename;self.save_farm_name=save_farm_name;self.cancel_farm_rename=cancel_farm_rename;
 self.days=new Array(YEAR_DAYS);self.seasons=[];self.SEASON_DAYS=SEASON_DAYS;self.crops_list=[];self.crops={};self.fertilizer={};self.events={};self.reminders=[];
 self.years=[];self.cdate;self.cseason;self.cmode="farm";self.cview="all";self.cyear;self.newplan;self.editplan;
 self.update=update;self.add_plan=add_plan;self.add_plan_key=add_plan_key;self.edit_plan=edit_plan;self.remove_plan=remove_plan;self.clear_season=clear_season;self.clear_year=clear_year;self.clear_all=clear_all;self.open_plans=open_plans;
@@ -31,7 +40,7 @@ $.each(self.config.crops,function(i,crop){crop=new Crop(crop);self.crops_list.pu
 $.each(self.config.fertilizer,function(i,fertilizer){fertilizer=new Fertilizer(fertilizer);self.config.fertilizer[i]=fertilizer;self.fertilizer[fertilizer.id]=fertilizer;});
 var season_order=["spring","summer","fall","winter"];
 $.each(season_order,function(s_index,season_name){var season=self.config.events[season_name]||[];$.each(season,function(ii,c_event){c_event.season=s_index;c_event=new CalendarEvent(c_event);if(!self.events[c_event.date])self.events[c_event.date]=[];self.events[c_event.date].push(c_event);});});
-self.reminders=config.reminders||[];self.newplan=new Plan;
+self.reminders=ACTIVE_FARM_ID==="1"?(config.reminders||[]):[];self.newplan=new Plan;
 var plan_count=load_data();if(!self.years.length)self.years.push(new Year(0));self.cyear=self.years[0];
 console.log("Loaded "+self.crops_list.length+" crops.");console.log("Loaded "+plan_count+" plans into "+self.years.length+" year(s).");
 update(self.years[0].data.farm,true);update(self.years[0].data.greenhouse,true);self.loaded=true;
@@ -40,6 +49,13 @@ $scope.$apply();
 },error:function(xhr,status,error){if(!xhr.responseText)return;alert("An error occurred in loading planner data. Check the browser console.");console.log("Error: ",status);console.log("Reason: ",error);}});
 }
 function planner_event_handler(e){if($(document.activeElement).is("input")||$(document.activeElement).is("textarea"))return;if(self.sidebar.is_open())return;if(self.planner_modal.hasClass("in"))return;var event_handled=true;if(e.which==39){self.inc_season(1);}else if(e.which==37){self.inc_season(-1);}else if(e.which==27){self.sidebar.open("cropinfo");}else if(e.which==192){self.toggle_mode();}else{event_handled=false;}if(event_handled){e.preventDefault();$scope.$apply();return true;}}
+function persist_farm_profiles(){localStorage.setItem(FARM_LIST_KEY,JSON.stringify(self.farm_profiles));}
+function active_farm(){return self.farm_profiles.filter(function(f){return f.id===ACTIVE_FARM_ID;})[0];}
+function switch_farm(id){if(id===ACTIVE_FARM_ID)return;if(!self.farm_profiles.some(function(f){return f.id===id;}))return;var old=LOAD_JSON("player")||{};var same=(!!old.tiller===!!self.player.tiller)&&(!!old.agriculturist===!!self.player.agriculturist)&&((old.level||0)===(self.player.level||0))&&(JSON.stringify(old.settings||{show_events:true})===JSON.stringify(self.player.settings));if(!same)self.player.save();localStorage.setItem(FARM_ACTIVE_KEY,id);window.location.reload();}
+function add_farm(){if(self.farm_profiles.length>=3)return;var id=["2","3"].filter(function(n){return !self.farm_profiles.some(function(f){return f.id===n;});})[0];if(!id)return;self.farm_profiles.push({id:id,name:"Farm "+id});persist_farm_profiles();switch_farm(id);}
+function begin_farm_rename(){self.farm_name_draft=active_farm().name;self.farm_name_error="";self.renaming_farm=true;}
+function cancel_farm_rename(){self.renaming_farm=false;self.farm_name_error="";}
+function save_farm_name(){var name=(self.farm_name_draft||"").trim();if(!name){self.farm_name_error="Enter a farm name.";return;}if(name.length>40){self.farm_name_error="Use 40 characters or fewer.";return;}active_farm().name=name;persist_farm_profiles();cancel_farm_rename();}
 function save_data(){var plan_data=[];$.each(self.years,function(i,year){var year_data=year.get_data();plan_data.push(year_data);});SAVE_JSON("plans",plan_data);}
 function load_data(){var plan_data=LOAD_JSON("plans");if(!plan_data)return 0;var plan_count=0;self.years=[];$.each(plan_data,function(i,year_data){var new_year=new Year(i);plan_count+=new_year.set_data(year_data);self.years.push(new_year);});self.cyear=self.years[0];return plan_count;}
 function update(farm,full_update){
@@ -102,7 +118,7 @@ function edit_plan(plan,save){if(save){self.editplan=null;save_data();update(sel
 function remove_plan(date,index){self.editplan=null;self.cyear.remove_plan(date,index);}
 function clear_season(season){if(self.cview=="all"){for(var date=season.start;date<=season.end;date++){self.cyear.data.farm.plans[date]=[];self.cyear.data.greenhouse.plans[date]=[];}save_data();update(self.cyear.data.farm,true);update(self.cyear.data.greenhouse,true);return;}var farm=self.cfarm();if(self.in_greenhouse()){for(var date=self.cyear.start;date<=self.cyear.end;date++)farm.plans[date]=[];}else{for(var date=season.start;date<=season.end;date++)farm.plans[date]=[];}save_data();update(self.cyear,true);}
 function clear_year(year){if(self.cview=="all"){$.each(year.data.farm.plans,function(date,plans){year.data.farm.plans[date]=[];});$.each(year.data.greenhouse.plans,function(date,plans){year.data.greenhouse.plans[date]=[];});save_data();update(year.data.farm,true);update(year.data.greenhouse,true);return;}var farm=year.farm();var full_update=farm.has_regrowing_crops();$.each(farm.plans,function(date,plans){farm.plans[date]=[];});save_data();update(year,full_update);}
-function clear_all(){if(!confirm("Permanently clear all plans?"))return;self.years=[new Year(0)];self.cyear=self.years[0];save_data();update(null,true);}
+function clear_all(){if(!confirm("Permanently clear all plans in "+active_farm().name+"? Other farms will not be changed."))return;self.years=[new Year(0)];self.cyear=self.years[0];save_data();update(null,true);}
 function open_plans(date){self.crop_search_text="";self.crop_search_open=false;self.planner_modal.modal();self.cdate=date;}
 function inc_year(direction){direction=direction>0?true:false;if(direction){self.cyear=self.cyear.next(true);}else{var prev_year=self.cyear.previous();if(!prev_year)return;self.cyear=prev_year;}update(self.cyear.data.farm,true);update(self.cyear.data.greenhouse,true);}
 function inc_season(direction){direction=direction>0?true:false;var next_season=direction?self.cseason.index+1:self.cseason.index-1;if(next_season>3){next_season=0;self.cyear=self.cyear.next(true);}else if(next_season<0){next_season=3;var prev_year=self.cyear.previous();if(!prev_year)return;self.cyear=prev_year;}self.set_season(next_season);update(self.cyear.data.farm,true);update(self.cyear.data.greenhouse,true);}
@@ -140,7 +156,7 @@ function back(full_close){if(self.crop){self.crop=null;if(!full_close)return;}op
 function open_crop(crop){self.mode="cropinfo";self.crop=crop;}
 function export_data(){var out_data={};out_data.plans=LOAD_JSON("plans");out_data.version=DATA_VERSION;var blob=new Blob([JSON.stringify(out_data)],{type:"octet/stream"});var blob_url=window.URL.createObjectURL(blob);var link=document.createElement("a");link.href=blob_url;link.style="display: none";link.download="Crop Planner ["+Date.now()+"]"+".json";document.body.appendChild(link);link.click();}
 function import_data(){var input=$("<input type='file' accept='.json'>").appendTo("body");input.css("display","none");input.change(read_file);input.click();}
-function read_file(evt){var file=evt.target.files[0];if(!file)return;var reader=new FileReader;reader.onload=function(e){var data={};try{data=JSON.parse(e.target.result);}catch(e){alert("Not valid JSON data to import.");return;}if(!data.plans){alert("Invalid data to import.");return;}if(data.version!=DATA_VERSION){alert("Incompatible plan version.");return;}SAVE_JSON("plans",data.plans);var plan_count=load_data();update(planner.years[0].data.farm,true);update(planner.years[0].data.greenhouse,true);$scope.$apply();alert("Successfully imported "+plan_count+" plans into "+planner.years.length+" year(s).");console.log("Imported "+plan_count+" plans into "+planner.years.length+" year(s).");};reader.readAsText(file);}
+function read_file(evt){var file=evt.target.files[0];if(!file)return;var reader=new FileReader;reader.onload=function(e){var data={};try{data=JSON.parse(e.target.result);}catch(e){alert("Not valid JSON data to import.");return;}if(!data.plans){alert("Invalid data to import.");return;}if(data.version!=DATA_VERSION){alert("Incompatible plan version.");return;}if(!confirm("Replace plans in "+active_farm().name+"? Other farms will not be changed."))return;SAVE_JSON("plans",data.plans);var plan_count=load_data();update(planner.years[0].data.farm,true);update(planner.years[0].data.greenhouse,true);$scope.$apply();alert("Successfully imported "+plan_count+" plans into "+planner.years.length+" year(s).");console.log("Imported "+plan_count+" plans into "+planner.years.length+" year(s).");};reader.readAsText(file);}
 function legacy_import_data(){if(!confirm("This will attempt to import planner data from the old v1 planner, and will overwrite any current plans. This change is not reversible and is not guaranteed to always work. Continue?"))return;var plan_data=localStorage.getItem("crops");if(!plan_data){alert("No plan data to import");return;}plan_data=JSON.parse(plan_data);if(!plan_data){alert("No plan data to import");return;}var new_plans=[{farm:{},greenhouse:{}}];$.each(plan_data,function(date,plans){date=parseInt(date);$.each(plans,function(i,plan){plan.date=date;if(!planner.crops[plan.crop])return;if(plan.greenhouse){if(!new_plans[0].greenhouse[date])new_plans[0].greenhouse[date]=[];delete plan.greenhouse;new_plans[0].greenhouse[date].push(plan);}else{if(!new_plans[0].farm[date])new_plans[0].farm[date]=[];new_plans[0].farm[date].push(plan);}plan_count++;});});SAVE_JSON("plans",new_plans);var plan_count=load_data();update(planner.years[0].data.farm,true);update(planner.years[0].data.greenhouse,true);alert("Successfully imported "+plan_count+" legacy plans into "+planner.years.length+" year(s).");console.log("Imported "+plan_count+" legacy plans into "+planner.years.length+" year(s).");}
 }
 function Player(){var self=this;self.level=0;self.tiller=false;self.agriculturist=false;self.load=load;self.save=save;self.toggle_perk=toggle_perk;self.quality_chance=quality_chance;self.quality_chance_display=quality_chance_display;self.settings={show_events:true};init();
