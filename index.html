@@ -13,8 +13,9 @@
 <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.6/js/bootstrap.min.js" integrity="sha384-0mSbJDEHialfmuBBQP6A4Qrprq5OVfW37PRR3j5ELqxss1yVqOtnepnHVP9aJ7xS" crossorigin="anonymous"></script>
 <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.5.5/angular.min.js"></script>
 <script src="./scripts/checklist-model.js"></script>
-<script src="./scripts/planner.js?v=independent-farms-20261121"></script>
+<script src="./scripts/planner.js?v=sve-crops-birthdays-20261209"></script>
 <style>
+.sve-setting{display:flex;gap:8px;align-items:center;min-height:44px}.sve-setting input{width:18px;height:18px;flex:none}.sve-help{color:#5e5547;font-size:13px;line-height:1.45}.event .fa-gift{color:#996a25;margin-right:3px}
 .loc_badge{position:absolute;right:2px;top:2px;font-size:10px;line-height:12px;padding:1px 4px;border-radius:10px;background:rgba(0,0,0,0.55);color:#fff;}
 .plan{position:relative;}
 .loc_inline{opacity:0.7;font-size:0.9em;}
@@ -91,7 +92,7 @@
 <div class="day" ng-repeat="date in self.days | limitTo:self.SEASON_DAYS:self.cseason.start-1" ng-click="self.open_plans(date)" ng-class="{'filled': self.calendar_plans(date).length || self.calendar_harvests(date).length || self.calendar_reminders(date).length, 'has-planting': self.calendar_plans(date).length > 0 && self.calendar_harvests(date).length == 0, 'has-harvest': self.calendar_plans(date).length == 0 && self.calendar_harvests(date).length > 0, 'has-both': self.calendar_plans(date).length > 0 && self.calendar_harvests(date).length > 0}">
 <div class="date_top">
 <div class="date"><span class="visible-xs">{{self.get_date(date, '%j%S - %l')}}</span><span class="hidden-xs">{{date%self.SEASON_DAYS>0 && date%self.SEASON_DAYS || self.SEASON_DAYS}}</span></div>
-<div class="event" ng-repeat="ev in self.events[date] | orderBy:['!festival','name']" ng-show="self.player.settings.show_events" title="{{ev.get_text()}}"><img ng-src="{{ev.get_image()}}"><span>{{ev.get_text()}}</span></div>
+<div class="event" ng-repeat="ev in self.events[date] | orderBy:['!festival','name']" ng-show="self.player.settings.show_events &amp;&amp; (!ev.sve || self.player.settings.sve_enabled)" title="{{ev.get_text()}}"><i ng-if="ev.sve" class="fa fa-gift" aria-hidden="true"></i><img ng-if="!ev.sve" ng-src="{{ev.get_image()}}"><span>{{ev.get_text()}}</span></div>
 <div class="event calendar-reminder" ng-repeat="reminder in self.calendar_reminders(date)" title="{{reminder.note}}">
 <span class="reminder-honey-icon" ng-if="reminder.id === 'ginger_island_fairy_rose_honey'" role="img" aria-label="Honey">🍯</span><i class="fa fa-bell" ng-if="reminder.id !== 'ginger_island_fairy_rose_honey'" aria-hidden="true"></i>
 <span>{{reminder.name}}</span></div>
@@ -130,7 +131,7 @@
 <th ng-click="self.ci_set_sort('sell')">Sell <span class="sort-indicator" ng-show="self.cinfo_settings.sort=='sell'">{{self.cinfo_settings.order ? '↑' : '↓'}}</span></th>
 <th ng-click="self.ci_set_sort(self.cinfo_settings.use_fbp && 'fixed_profit' || 'profit')">g/day <span class="sort-indicator" ng-show="self.cinfo_settings.sort=='profit' || self.cinfo_settings.sort=='fixed_profit'">{{self.cinfo_settings.order ? '↑' : '↓'}}</span></th>
 </tr></thead><tbody>
-<tr ng-repeat="crop in self.crops_list | orderBy:self.cinfo_settings.sort:self.cinfo_settings.order | filter: self.cinfo_settings.search" class="crop" ng-show="crop.can_grow(self.cinfo_settings.seasons, 1) && (!self.cinfo_settings.regrows || crop.regrow)" ng-click="self.sidebar.open_crop(crop)">
+<tr ng-repeat="crop in self.crops_list | orderBy:self.cinfo_settings.sort:self.cinfo_settings.order | filter: self.cinfo_settings.search | filter:self.crop_enabled" class="crop" ng-show="crop.can_grow(self.cinfo_settings.seasons, 1) && (!self.cinfo_settings.regrows || crop.regrow)" ng-click="self.sidebar.open_crop(crop)">
 <td width="1"><img ng-src="{{crop.get_image()}}"></td><td class="name">{{crop.name}} <span class="text-muted" ng-show="crop.harvest.min>1">(x{{crop.harvest.min}})</span></td><td>{{crop.grow}}</td><td>{{crop.buy ? (crop.buy + 'g') : 'No Gold cost'}}</td><td>{{crop.get_sell()}}g</td><td><span ng-show="!self.cinfo_settings.use_fbp">{{crop.profit}}g</span><span ng-show="self.cinfo_settings.use_fbp">{{crop.fixed_profit}}g</span></td>
 </tr></tbody></table></div></div>
 <div class="crop_info" ng-show="self.sidebar.crop"><div class="ci_header"><img ng-src="{{self.sidebar.crop.get_image()}}"><div class="ci_name">{{self.sidebar.crop.name}}</div><div class="ci_seasons"><span ng-repeat="season in self.sidebar.crop.seasons">{{season}}{{$last ? '' : ', '}}</span></div></div>
@@ -157,6 +158,7 @@
 <div class="iridium" ng-style="{width: self.player.quality_chance_display(3, 0, true)+'%'}"><div class="percent">{{self.player.quality_chance_display(3, 0, true)}}%</div><div class="name">Iridium</div></div>
 </div></div><hr>
 <div class="farm_professions"><h4>Farming Professions</h4><div class="btn" ng-class="{'btn-success': self.player.tiller, 'btn-default': !self.player.tiller}" ng-click="self.player.toggle_perk('tiller')" data-toggle="tooltip" title="Crops worth 10% more"><i class="fa fa-tint"></i> Tiller</div><div class="btn" ng-class="{'btn-success': self.player.agriculturist, 'btn-default': !self.player.agriculturist}" ng-click="self.player.toggle_perk('agriculturist')" data-toggle="tooltip" title="All crops grow 10% faster"><i class="fa fa-pagelines"></i> Agriculturist</div></div><hr>
+<div><h4>Mods</h4><label class="sve-setting"><input type="checkbox" ng-model="self.player.settings.sve_enabled" ng-change="self.sve_changed()"> Enable Stardew Valley Expanded (SVE)</label><p class="sve-help">Adds SVE crops, trees and birthdays for this farm. Turning it off hides SVE choices and birthdays; existing SVE plans remain saved and visible. Yield ranges exclude random bonus harvests.</p></div><hr>
 <div><h4>Miscellaneous</h4><label><input type="checkbox" ng-model="self.player.settings.show_events"> Show events on calendar</label><br><br>
 <div class="keyboard-hints"><div class="hint-title"><i class="fa fa-keyboard-o"></i> Keyboard Shortcuts</div><div class="hint-row"><kbd>←</kbd> <kbd>→</kbd> Change season</div><div class="hint-row"><kbd>Esc</kbd> Open Crop Info</div><div class="hint-row"><kbd>`</kbd> Toggle farm view</div></div><br>
 <div class="btn btn-default" ng-click="self.clear_all()"><i class="fa fa-trash"></i> Clear Planner</div></div><hr>
